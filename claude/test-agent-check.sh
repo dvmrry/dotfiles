@@ -135,6 +135,9 @@ rm "$repo/c.sh" "$repo/go.mod" "$repo/package.json"
 printf '[extend]\nuseDefault = true\n' >"$repo/.gitleaks.toml"
 expect "a check config change is flagged" '\.gitleaks\.toml:0: check-config' "$(hook "$repo")"
 rm "$repo/.gitleaks.toml"
+mkdir -p "$repo/ios/scripts" && echo "#!/bin/sh" >"$repo/ios/scripts/lint-design"
+expect "a lint script change is flagged" 'ios/scripts/lint-design:0: check-config' "$(hook "$repo")"
+rm -r "$repo/ios"
 
 out=$("$ac" run "$repo") || true
 expect "run reports pass with a file count" 'check-fast \(repo\): pass \(1 files\)' "$out"

@@ -37,7 +37,7 @@
 # only). Every finding, whatever its mode, is logged to ~/.local/state/agent-check/findings.jsonl.
 #
 # agent-check also flags what only the orchestrator should decide: suppressions added, changes to the checks' own
-# configuration (scripts/check-fast, the flake, allowlists, lint configs) and dependencies added. Flags and notes
+# configuration (scripts/check-fast, scripts/lint-*, the flake, allowlists, lint configs) and dependencies added. Flags and notes
 # go to the person (hook) or the orchestrator (run), once each, and never block. Each check is logged, one line,
 # to ~/.local/state/agent-check/log. One prompt's turn is sent back at most $max_continuations times, all checks
 # and repos together.
@@ -57,7 +57,7 @@ modes_file=${AGENT_CHECK_MODES:-$lib_dir/modes}
 deadline=$(($(date +%s) + budget))
 
 suppression_re='nolint|lint:ignore|shellcheck disable|eslint-disable|biome-ignore|swiftlint:disable|periphery:ignore|gitleaks:allow|@ts-ignore|@ts-expect-error|#\[allow\('
-check_config_re='(^|/)(scripts/check-fast|flake\.nix|\.envrc|\.gitleaks\.toml|\.gitleaksignore|\.shellcheckrc|\.golangci\.ya?ml|\.swiftlint\.ya?ml|\.swift-format|\.swiftformat|\.periphery\.ya?ml|biome\.jsonc?|eslint\.config\.[a-z]+|\.eslintrc[^/]*|ruff\.toml|\.semgrepignore|[^/]*allowlist[^/]*)$'
+check_config_re='(^|/)(scripts/check-fast|scripts/lint-[^/]+|flake\.nix|\.envrc|\.gitleaks\.toml|\.gitleaksignore|\.shellcheckrc|\.golangci\.ya?ml|\.swiftlint\.ya?ml|\.swift-format|\.swiftformat|\.periphery\.ya?ml|biome\.jsonc?|eslint\.config\.[a-z]+|\.eslintrc[^/]*|ruff\.toml|\.semgrepignore|[^/]*allowlist[^/]*)$'
 manifest_re='(^|/)(go\.mod|Package\.swift|package\.json|pubspec\.yaml|requirements[^/]*\.txt)$'
 
 # `git diff -U0` to the lines it adds, as path:line:text
