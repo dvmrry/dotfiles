@@ -7,9 +7,12 @@
     ./disk.nix
     ./hardware-configuration.nix
     ../common/inference-exporters.nix
+    ../common/llm-gate.nix
     ../../modules/nixos/base.nix
   ];
   inferenceExporters.extraCollectors = [ "drm" ]; # Radeon 8060S busy %, VRAM/GTT
+  # The cluster's fallback when gm01's engine is down; :8731 stays closed to the cluster nodes
+  llmGate.upstreamPort = 8731;
 
   # Boot: newest kernel for Strix Halo amdgpu/NPU/MT7925 support
   boot.loader.systemd-boot.enable = true;
