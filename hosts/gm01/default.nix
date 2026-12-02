@@ -44,7 +44,15 @@ in
   boot.blacklistedKernelModules = [ "amdgpu" ];
   # IOMMU stays on but device DMA isn't translated (Strata streams experts
   # RAM -> GPU constantly)
-  boot.kernelParams = [ "iommu=pt" ];
+  boot.kernelParams = [
+    "iommu=pt"
+    # The Wi-Fi card (MT7922, mt7921e) has a 32-bit DMA mask, so with iommu=pt
+    # and 62 GB of RAM its buffers bounce through swiotlb. The default 64 MB
+    # filled during long downloads on 2026-12-02 ("swiotlb buffer is full"):
+    # Wi-Fi stayed associated but passed no traffic until the driver was
+    # reloaded. 131072 slots = 256 MB (kernel bug 217310's workaround).
+    "swiotlb=131072"
+  ];
 
   boot.kernelModules = [ "nct6775" ]; # board fan/voltage sensors (Nuvoton)
 
