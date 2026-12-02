@@ -28,10 +28,11 @@ in
     ./disk.nix
     ./hardware-configuration.nix
     ../common/inference-exporters.nix
-    ./llm-gate.nix
+    ../common/llm-gate.nix
     ../../modules/nixos/base.nix
   ];
   inferenceExporters.nvidiaGpu = true;
+  llmGate.upstreamPort = 8743; # the engine's loopback port (cm02's SSH tunnel uses it too)
 
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
