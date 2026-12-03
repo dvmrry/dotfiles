@@ -8,6 +8,7 @@
     ./hardware-configuration.nix
     ../common/inference-exporters.nix
     ../common/llm-gate.nix
+    ./punktfunk.nix
     ../../modules/nixos/base.nix
   ];
   inferenceExporters.extraCollectors = [ "drm" ]; # Radeon 8060S busy %, VRAM/GTT
