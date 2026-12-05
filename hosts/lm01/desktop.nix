@@ -17,7 +17,6 @@ in
     enable = true;
     extraPackages = with pkgs; [
       river-bsp-layout # binary tiling, as jjang
-      fuzzel # launcher (Super+Space, like Spotlight)
       swayidle # idle -> lock / screen off (compositor-agnostic, despite the name)
       wlopm # screen power on/off
       brightnessctl
@@ -150,5 +149,8 @@ in
 
   programs.firefox.enable = true;
 
-  environment.systemPackages = [ pkgs.ghostty ];
+  environment.systemPackages = [
+    pkgs.ghostty
+    pkgs.adwaita-icon-theme # app and file icons (Vicinae, GTK dialogs)
+  ];
 }

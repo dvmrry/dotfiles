@@ -11,7 +11,7 @@
 # - Binary tiling (river-bsp-layout) with jjang's 24 px gaps.
 # - Ctrl+Alt (jjang's Ctrl+Opt) works too, with the mouse and, on a keyboard
 #   kanata doesn't remap (the HHKB), with the same keys as the layer.
-# - Cmd+Space opens the launcher, Ctrl+Space switches to Hangul, Cmd+Tab and
+# - Cmd+Space opens the launcher (Vicinae), Ctrl+Space switches to Hangul, Cmd+Tab and
 #   Cmd+` cycle windows, Ctrl+Cmd+Q locks, Cmd+Shift+3/4 take screenshots.
 # - Scrolling is "natural" on the touchpad and the TrackPoint.
 { pkgs, lib, ... }:
@@ -207,6 +207,54 @@ in
     }
   '';
 
+  # The launcher (Cmd+Space): Vicinae, Raycast-like (apps, clipboard history,
+  # files, calculator, extensions). A layer-shell overlay, started with the
+  # graphical session (river-session.target in ./desktop.nix).
+  programs.vicinae = {
+    enable = true;
+    systemd.enable = true;
+    settings = {
+      # Its input helper watches and injects keystrokes (paste into the
+      # active window, snippets); without it, results are copied instead
+      input_server.enabled = false;
+      tray.enabled = false; # the bar has no tray
+      telemetry.system_info = false;
+      # Raycast: closes when you click away, starts fresh each time
+      close_on_focus_loss = true;
+      pop_to_root_on_close = true;
+      launcher_window.layer_shell.keyboard_interactivity = "on_demand";
+      theme.dark.name = "tokyonight";
+    };
+    themes.tokyonight = {
+      meta = {
+        version = 1;
+        name = "Tokyo Night";
+        description = "lm01's colours (the bar, borders, lock screen)";
+        variant = "dark";
+        inherits = "vicinae-dark";
+      };
+      colors = {
+        core = {
+          background = colors.bg;
+          foreground = colors.fg;
+          secondary_background = "#16161e";
+          border = "#292e42";
+          inherit (colors) accent;
+        };
+        accents = {
+          blue = colors.accent;
+          green = "#9ece6a";
+          magenta = "#bb9af7";
+          orange = "#ff9e64";
+          purple = "#9d7cd8";
+          red = colors.crit;
+          yellow = colors.warn;
+          cyan = "#7dcfff";
+        };
+      };
+    };
+  };
+
   # Notifications (screenshots, poweralertd's battery warnings)
   services.mako = {
     enable = true;
@@ -365,7 +413,7 @@ in
       done
 
       # Cmd shortcuts (kanata sends Super for these, Ctrl for the rest)
-      riverctl map normal Super Space spawn fuzzel
+      riverctl map normal Super Space spawn 'vicinae toggle'
       riverctl map normal Super Q close
       riverctl map normal Super Tab focus-view next
       riverctl map normal Super grave focus-view previous
