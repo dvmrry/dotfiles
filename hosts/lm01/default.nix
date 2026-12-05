@@ -13,6 +13,7 @@
     ./hardware-configuration.nix
     ./desktop.nix
     ./keyboard.nix
+    ./fingerprint.nix
     ../../modules/nixos/base.nix
   ];
 
@@ -59,14 +60,18 @@
 
   time.timeZone = "America/New_York";
 
-  # SSH: key-only, same hardening as the other boxes
+  # SSH: key-only, as on the other boxes, plus root by the automation key for
+  # deploys (dm's sudo asks for authentication here, see below)
   services.openssh = {
     enable = true;
     settings = {
       PasswordAuthentication = false;
       KbdInteractiveAuthentication = false;
-      PermitRootLogin = "no";
-      AllowUsers = [ "dm" ];
+      PermitRootLogin = "prohibit-password";
+      AllowUsers = [
+        "dm"
+        "root"
+      ];
       X11Forwarding = false;
     };
   };
@@ -91,10 +96,19 @@
       ''from="172.19.0.0/24" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHXho3zeypEdHDMWM11L4Km3AL1Y5wOc3/aonhcfGQPG dm@cm02 automation''
     ];
   };
-  # Like the other boxes for now: dm starts without a password, so sudo can't
-  # prompt for one. Set a console password after install with `sudo passwd dm`;
-  # whether sudo should then ask for it on a laptop is still to decide.
-  security.sudo.wheelNeedsPassword = false;
+  # Deploys from cm02 (nixos-rebuild --target-host root@...): the automation key
+  # as root, from the Mac LAN only. While dm's sudo was passwordless that key
+  # was root already; this keeps it so now that sudo asks.
+  users.users.root.openssh.authorizedKeys.keys = [
+    ''from="172.19.0.0/24" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHXho3zeypEdHDMWM11L4Km3AL1Y5wOc3/aonhcfGQPG dm@cm02 automation''
+  ];
+
+  # sudo asks, as on the Macs (Touch ID). In order: over SSH, a key of dm's in
+  # the agent forwarded from the Mac (pam_rssh, so 1Password asks for approval
+  # there); at the laptop, a finger (./fingerprint.nix); then dm's password.
+  security.sudo.wheelNeedsPassword = true;
+  security.pam.rssh.enable = true;
+  security.pam.services.sudo.rssh = true;
 
   environment.systemPackages = with pkgs; [
     btrfs-progs

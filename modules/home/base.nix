@@ -114,6 +114,13 @@ in
         User = "dm";
         ForwardAgent = "yes";
       };
+      # The laptop on Wi-Fi (a DHCP address, no reservation yet). The agent
+      # forwarded here is how its sudo asks: 1Password approves on the Mac.
+      "lm01" = {
+        HostName = "172.19.0.206";
+        User = "dm";
+        ForwardAgent = "yes";
+      };
     };
   };
 

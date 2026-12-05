@@ -119,39 +119,92 @@ in
   };
 
   # The lock screen (Ctrl+Cmd+Q, idle, sleep): the time and date over the
-  # desktop colour, and a password field once a key is pressed
-  xdg.configFile."gtklock/config.ini".text = ''
-    [main]
-    gtk-theme=Adwaita-dark
-    time-format=%H:%M
-    date-format=%A %-d %B
-    idle-hide=true
-    idle-timeout=10
+  # desktop colour, and a password field. The fingerprint works at the same
+  # time (hyprlock asks fprintd itself), so a touch unlocks without typing.
+  programs.hyprlock = {
+    enable = true;
+    package = null; # the system's (programs.hyprlock in ./desktop.nix)
+    settings = {
+      general = {
+        hide_cursor = true;
+        ignore_empty_input = true;
+      };
+      auth.fingerprint = {
+        enabled = true;
+        ready_message = "Touch the sensor or type your password";
+        present_message = "Reading...";
+      };
+      background = [ { color = "rgb(1a1b26)"; } ];
+      label = [
+        {
+          text = "cmd[update:1000] date +%H:%M";
+          font_family = "Noto Sans Light";
+          font_size = 72;
+          color = "rgb(c0caf5)";
+          position = "0, 140";
+          halign = "center";
+          valign = "center";
+        }
+        {
+          text = ''cmd[update:60000] date "+%A %-d %B"'';
+          font_family = "Noto Sans";
+          font_size = 18;
+          color = "rgb(565f89)";
+          position = "0, 70";
+          halign = "center";
+          valign = "center";
+        }
+        {
+          # fingerprint status ("Touch the sensor...", or why it failed)
+          text = "$FPRINTPROMPT";
+          font_family = "Noto Sans";
+          font_size = 13;
+          color = "rgb(565f89)";
+          position = "0, -70";
+          halign = "center";
+          valign = "center";
+        }
+      ];
+      input-field = [
+        {
+          size = "260, 40";
+          outline_thickness = 1;
+          rounding = 8;
+          outer_color = "rgb(565f89)";
+          inner_color = "rgba(c0caf514)";
+          font_color = "rgb(c0caf5)";
+          check_color = "rgb(7aa2f7)";
+          fail_color = "rgb(f7768e)";
+          fail_text = "$FAIL";
+          placeholder_text = "Password";
+          dots_center = true;
+          fade_on_empty = false;
+          position = "0, -20";
+          halign = "center";
+          valign = "center";
+        }
+      ];
+    };
+  };
+
+  # GTK3's own dark switch, for GTK apps that don't ask the portal
+  xdg.configFile."gtk-3.0/settings.ini".text = ''
+    [Settings]
+    gtk-application-prefer-dark-theme=1
   '';
-  xdg.configFile."gtklock/style.css".text = ''
-    window {
-      background: ${colors.bg};
+
+  # No GTK title bars: GTK draws its own (river can't turn them off) and a tiled
+  # window doesn't need one. Only the plain default title bar goes; apps that
+  # put buttons in their header (file pickers) keep it. From the river wiki.
+  xdg.configFile."gtk-3.0/gtk.css".text = ''
+    headerbar.default-decoration {
+      margin-bottom: 50px;
+      margin-top: -100px;
     }
-    #clock-label {
-      font-family: "Noto Sans";
-      font-size: 72px;
-      font-weight: 300;
-      color: ${colors.fg};
+    window.csd,
+    window.csd decoration {
+      box-shadow: none;
     }
-    #date-label {
-      font-family: "Noto Sans";
-      font-size: 18px;
-      color: ${colors.dim};
-      margin-bottom: 24px;
-    }
-    entry {
-      min-width: 260px;
-      border-radius: 8px;
-      background: alpha(${colors.fg}, 0.08);
-      color: ${colors.fg};
-      border: 1px solid ${colors.dim};
-    }
-    #warning-label, #error-label { color: ${colors.crit}; }
   '';
 
   # Notifications (screenshots, poweralertd's battery warnings)
@@ -316,7 +369,7 @@ in
       riverctl map normal Super Q close
       riverctl map normal Super Tab focus-view next
       riverctl map normal Super grave focus-view previous
-      riverctl map normal Control+Super Q spawn 'gtklock -d'
+      riverctl map normal Control+Super Q spawn 'loginctl lock-session'
       riverctl map normal Super+Shift 3 spawn 'shot'
       riverctl map normal Super+Shift 4 spawn 'shot region'
 
@@ -335,23 +388,32 @@ in
       riverctl border-color-focused 0x7aa2f7
       riverctl border-color-unfocused 0x292e42
       riverctl border-width 2
+      # Dialogs that shouldn't tile: the polkit prompt (1Password, admin)
+      riverctl rule-add -app-id '*polkit*' float
       riverctl focus-follows-cursor disabled
       riverctl set-cursor-warp disabled
 
-      # Session: portals and the IME need the Wayland env in D-Bus; then the
+      # Session: portals and the IME need the Wayland env in D-Bus, and the
+      # portal needs graphical-session.target (river-session.target); then the
       # input method, 1Password (SSH agent), the bar, notifications, battery
-      # warnings, kanata's layer switch, idle locking, the layout
+      # warnings, kanata's layer switch, the polkit agent (1Password's unlock,
+      # admin prompts: password or finger), idle locking, the layout
       dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE
+      systemctl --user start river-session.target
       riverctl spawn 'fcitx5 -d --replace'
       riverctl spawn '1password --silent'
       riverctl spawn 'lm01-bar start'
       riverctl spawn mako
       riverctl spawn poweralertd
       riverctl spawn lm01-keymode
+      riverctl spawn ${pkgs.polkit_gnome}/libexec/polkit-gnome-authentication-agent-1
+      # Locking goes through logind (loginctl lock-session), so swayidle runs
+      # hyprlock in one place and never starts a second one
       riverctl spawn "swayidle -w \
-        timeout 300 'gtklock -d' \
+        timeout 300 'loginctl lock-session' \
         timeout 600 'wlopm --off \*' resume 'wlopm --on \*' \
-        before-sleep 'gtklock -d'"
+        lock 'pgrep -x hyprlock || hyprlock &' \
+        before-sleep 'loginctl lock-session; sleep 1'"
       riverctl default-layout bsp-layout
       exec river-bsp-layout --inner-gap 12 --outer-gap 24
     '';

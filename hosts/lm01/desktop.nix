@@ -18,7 +18,6 @@ in
     extraPackages = with pkgs; [
       river-bsp-layout # binary tiling, as jjang
       fuzzel # launcher (Super+Space, like Spotlight)
-      gtklock # lock screen: clock, date, password field
       swayidle # idle -> lock / screen off (compositor-agnostic, despite the name)
       wlopm # screen power on/off
       brightnessctl
@@ -30,7 +29,7 @@ in
   };
 
   # The LUKS passphrase already proves it's Dave, so log straight in (as
-  # FileVault does on the Macs); swayidle locks (gtklock) on idle and before sleep.
+  # FileVault does on the Macs); swayidle locks (hyprlock) on idle and before sleep.
   # After logging out, tuigreet asks for the password.
   services.greetd = {
     enable = true;
@@ -45,7 +44,9 @@ in
       };
     };
   };
-  security.pam.services.gtklock = { };
+  # Lock screen: hyprlock (clock, password field and fingerprint at once; its
+  # look is in ./home.nix). This adds its PAM service.
+  programs.hyprlock.enable = true;
 
   # Hangul: fcitx5 with the hangul engine, toggled with Ctrl+Space (the macOS
   # default for switching input sources). Wayland text-input, no GTK/Qt IM
@@ -103,6 +104,16 @@ in
   programs.dconf.enable = true;
 
   hardware.graphics.enable = true; # nixos-hardware adds the VA-API driver
+
+  # river doesn't start graphical-session.target, and the portal (and other
+  # session services) only run inside it; river's init starts this target,
+  # which brings it up
+  systemd.user.targets.river-session = {
+    description = "river session";
+    bindsTo = [ "graphical-session.target" ];
+    wants = [ "graphical-session-pre.target" ];
+    after = [ "graphical-session-pre.target" ];
+  };
 
   # Screen sharing (wlr) and file pickers (gtk) for browsers and Electron apps
   xdg.portal = {
