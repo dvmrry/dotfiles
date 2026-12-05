@@ -31,6 +31,13 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # Per-model laptop quirks (lm01: lenovo-thinkpad-t480). Its nixpkgs input
+    # only feeds its own checks.
+    nixos-hardware = {
+      url = "github:NixOS/nixos-hardware";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # Game streaming host for gm01. gm01 is built from punktfunk's own nixpkgs
     # so the host and its patched gamescope come from punktfunk's binary cache
     # (built against any other nixpkgs, every update compiles for ~1 h).
@@ -100,6 +107,25 @@
             home-manager.extraSpecialArgs = { inherit inputs; };
             home-manager.backupFileExtension = "before-hm";
             home-manager.users.dm.imports = [ ./modules/home/base.nix ];
+          }
+        ];
+      };
+
+      # ThinkPad T480 - the laptop, NixOS on LUKS + btrfs, river
+      nixosConfigurations."lm01" = nixpkgs.lib.nixosSystem {
+        specialArgs = { inherit inputs; };
+        modules = [
+          ./hosts/lm01
+          home-manager.nixosModules.home-manager
+          {
+            home-manager.useGlobalPkgs = true;
+            home-manager.useUserPackages = true;
+            home-manager.extraSpecialArgs = { inherit inputs; };
+            home-manager.backupFileExtension = "before-hm";
+            home-manager.users.dm.imports = [
+              ./modules/home/base.nix
+              ./hosts/lm01/home.nix
+            ];
           }
         ];
       };
