@@ -400,6 +400,10 @@ in
       # admin prompts: password or finger), idle locking, the layout
       dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE
       systemctl --user start river-session.target
+      # The keyring (Secret Service) before 1Password asks for it. Its blank-
+      # password "Default keyring" was made once through GNOME Keyring's own
+      # prompt and lives in ~/.local/share/keyrings, not here.
+      gnome-keyring-daemon --start --components=secrets >/dev/null
       riverctl spawn 'fcitx5 -d --replace'
       riverctl spawn '1password --silent'
       riverctl spawn 'lm01-bar start'

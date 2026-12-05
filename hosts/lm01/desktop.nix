@@ -126,6 +126,14 @@ in
     ];
   };
 
+  # Secret Service (org.freedesktop.secrets) for 1Password's device and 2FA
+  # tokens, which it otherwise can't keep (2FA on every sign-in). The keyring
+  # has a blank password (Dave, 2026-12-05): a fingerprint can't open an
+  # encrypted one, and LUKS is the gate, as for the autologin above. Its only
+  # content is 1Password's device token, not the vault. No SSH agent from it;
+  # 1Password's is the agent.
+  services.gnome.gnome-keyring.enable = true;
+
   # 1Password: the same vault and SSH agent as on the Macs (agent socket at
   # ~/.1password/agent.sock, see ./home.nix). Unfree.
   programs._1password.enable = true;
