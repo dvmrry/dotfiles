@@ -145,9 +145,41 @@ in
     builtins.elem (lib.getName pkg) [
       "1password"
       "1password-cli"
+      "obsidian"
     ];
 
-  programs.firefox.enable = true;
+  # Firefox as Safari is on the Macs: uBlock Origin (uBlock Origin Lite there),
+  # Vimium (Vimari) and 1Password, installed by policy (can be disabled, not
+  # removed)
+  programs.firefox = {
+    enable = true;
+    policies.ExtensionSettings =
+      lib.mapAttrs
+        (_: slug: {
+          installation_mode = "normal_installed";
+          install_url = "https://addons.mozilla.org/firefox/downloads/latest/${slug}/latest.xpi";
+        })
+        {
+          "uBlock0@raymondhill.net" = "ublock-origin";
+          "{d7742d87-e61d-4b78-b8a1-b469842139fa}" = "vimium-ff";
+          "{d634138d-c276-4fc8-924b-40a0ea21d284}" = "1password-x-password-manager";
+        };
+  };
+  # 1Password only talks to browsers it trusts; nixpkgs' Firefox runs as
+  # .firefox-wrapped
+  environment.etc."1password/custom_allowed_browsers" = {
+    text = ''
+      .firefox-wrapped
+      firefox
+    '';
+    mode = "0755";
+  };
+
+  # Punktfunk's packages come from its own nixpkgs, cached here (as on gm01)
+  nix.settings = {
+    extra-substituters = [ "https://nix.unom.io" ];
+    extra-trusted-public-keys = [ "punktfunk-cache-1:yhOJmHxzg6tzXpxSFzlYn6Pc6r0jHprsWqt8MZC654o=" ];
+  };
 
   environment.systemPackages = [
     pkgs.ghostty

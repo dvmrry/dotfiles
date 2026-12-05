@@ -14,7 +14,12 @@
 # - Cmd+Space opens the launcher (Vicinae), Ctrl+Space switches to Hangul, Cmd+Tab and
 #   Cmd+` cycle windows, Ctrl+Cmd+Q locks, Cmd+Shift+3/4 take screenshots.
 # - Scrolling is "natural" on the touchpad and the TrackPoint.
-{ pkgs, lib, ... }:
+{
+  pkgs,
+  lib,
+  inputs,
+  ...
+}:
 let
   # Super+Shift+3: whole screen; Super+Shift+4: a region. Saved and copied.
   shot = pkgs.writeShellScriptBin "shot" ''
@@ -69,6 +74,12 @@ let
     done
   '';
 
+  # cm02's osrs (scripts/), with the nixpkgs RuneLite instead of the Mac app
+  osrs = pkgs.writeShellScriptBin "osrs" ''
+    export RUNELITE=${pkgs.runelite}/bin/runelite
+    exec ${pkgs.bash}/bin/bash ${../../scripts/osrs} "$@"
+  '';
+
   # TokyoNight-ish, as the borders below
   colors = {
     bg = "#1a1b26";
@@ -80,11 +91,17 @@ let
   };
 in
 {
+  # Daily apps from cm02 that have Linux builds (Claude.app has none)
   home.packages = [
     shot
     bar
     keymode
     pkgs.poweralertd # low-battery notifications
+    pkgs.obsidian # notes (~/vault on cm02, its own git repo)
+    pkgs.runelite # OSRS; `osrs` starts it logged in (Jagex session from 1Password)
+    osrs
+    # Game streaming from gm01, from punktfunk's flake and cache (see ./desktop.nix)
+    inputs.punktfunk.packages.${pkgs.stdenv.hostPlatform.system}.punktfunk-client
   ];
 
   # 1Password's SSH agent, the same keys as on the Macs (base.nix sets the macOS
