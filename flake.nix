@@ -124,6 +124,10 @@
             home-manager.backupFileExtension = "before-hm";
             home-manager.users.dm.imports = [
               ./modules/home/base.nix
+              # The same everyday CLI kit as cm02
+              ./modules/home/dev.nix
+              ./modules/home/homelab.nix
+              ./modules/home/media.nix
               ./hosts/lm01/home.nix
             ];
           }

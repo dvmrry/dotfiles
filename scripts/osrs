@@ -10,4 +10,5 @@ export JX_SESSION_ID="$item/JX_SESSION_ID"
 export JX_CHARACTER_ID="$item/JX_CHARACTER_ID"
 export JX_DISPLAY_NAME="$item/JX_DISPLAY_NAME"
 
-exec op run -- /Applications/RuneLite.app/Contents/MacOS/RuneLite "$@"
+# RuneLite: the Mac app, or $RUNELITE (lm01 sets it to the nixpkgs build)
+exec op run -- "${RUNELITE:-/Applications/RuneLite.app/Contents/MacOS/RuneLite}" "$@"
