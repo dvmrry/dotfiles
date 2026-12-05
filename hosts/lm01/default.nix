@@ -2,7 +2,7 @@
 # 256 GB NVMe, Intel 8265 Wi-Fi, I219-V Ethernet. The laptop: mostly a terminal
 # into the other boxes. BIOS 1.51 / EC 1.22 (Lenovo ISO, 2026-12-05), Secure
 # Boot off. Desktop (river-classic, Hangul, 1Password): ./desktop.nix and
-# ./home.nix.
+# ./home.nix; keyboard remapping (kanata): ./keyboard.nix.
 { pkgs, inputs, ... }: {
   imports = [
     inputs.disko.nixosModules.disko
@@ -12,6 +12,7 @@
     ./disk.nix
     ./hardware-configuration.nix
     ./desktop.nix
+    ./keyboard.nix
     ../../modules/nixos/base.nix
   ];
 
@@ -86,6 +87,8 @@
     # 1Password id_ed25519
     openssh.authorizedKeys.keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE8zyMqlC1LHHWWk0v/wdfaVGYBoZSvD64xaAQZ5dOYh"
+      # cm02 automation key (file key, no 1Password approval), from the Mac LAN only, as on gm01
+      ''from="172.19.0.0/24" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHXho3zeypEdHDMWM11L4Km3AL1Y5wOc3/aonhcfGQPG dm@cm02 automation''
     ];
   };
   # Like the other boxes for now: dm starts without a password, so sudo can't

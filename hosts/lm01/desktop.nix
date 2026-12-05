@@ -16,8 +16,9 @@ in
   programs.river-classic = {
     enable = true;
     extraPackages = with pkgs; [
+      river-bsp-layout # binary tiling, as jjang
       fuzzel # launcher (Super+Space, like Spotlight)
-      waylock # screen lock, by river's author
+      gtklock # lock screen: clock, date, password field
       swayidle # idle -> lock / screen off (compositor-agnostic, despite the name)
       wlopm # screen power on/off
       brightnessctl
@@ -29,7 +30,7 @@ in
   };
 
   # The LUKS passphrase already proves it's Dave, so log straight in (as
-  # FileVault does on the Macs); swayidle locks on idle and before sleep.
+  # FileVault does on the Macs); swayidle locks (gtklock) on idle and before sleep.
   # After logging out, tuigreet asks for the password.
   services.greetd = {
     enable = true;
@@ -44,7 +45,7 @@ in
       };
     };
   };
-  security.pam.services.waylock = { };
+  security.pam.services.gtklock = { };
 
   # Hangul: fcitx5 with the hangul engine, toggled with Ctrl+Space (the macOS
   # default for switching input sources). Wayland text-input, no GTK/Qt IM
@@ -96,6 +97,10 @@ in
     alsa.enable = true;
     pulse.enable = true;
   };
+
+  # Battery figures for the bar and poweralertd; dconf for the dark theme
+  services.upower.enable = true;
+  programs.dconf.enable = true;
 
   hardware.graphics.enable = true; # nixos-hardware adds the VA-API driver
 

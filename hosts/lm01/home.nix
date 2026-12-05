@@ -1,16 +1,19 @@
-# lm01's user side: river's init, Ghostty, and the 1Password SSH agent.
+# lm01's user side: river's init, the bar, Ghostty, and the 1Password SSH agent.
 #
-# Keys are laid out to feel like the Macs:
-# - Alt and Super are swapped, so the key beside the space bar is Super, where
-#   Cmd sits on a Mac; the T480's Fn Ctrl Win Alt row then reads like the Mac's
-#   fn ctrl opt cmd. Caps Lock is a second Super.
-# - Super is left to apps (Super+C/V copy and paste in Ghostty, as Cmd does);
-#   river uses Ctrl+Alt, jjang's mouse modifier (Ctrl+Opt). H/J/K/L act as on
-#   jjang's layer: focus, Shift swaps.
-# - Super+Space opens the launcher, Ctrl+Space switches to Hangul, Ctrl+Super+Q
-#   locks, Super+Shift+3/4 take screenshots, as on macOS.
-# - Scrolling is "natural" (content follows the fingers) on the touchpad and on
-#   the TrackPoint's middle-button scroll.
+# Laid out to feel like Dave's Macs (cm02: jjang, hidden menu bar and Dock):
+# - The keyboard is remapped by kanata (./keyboard.nix): the key beside the
+#   space bar is Cmd, and Cmd+key acts as on a Mac in every app.
+# - Hold Tab or Caps Lock for the window layer, as jjang's hold-Tab layer:
+#   H/J/K/L focus, Shift swaps, Opt resizes, Cmd throws to another display,
+#   1-9 switch tags (Shift sends the window), the mouse moves and resizes.
+#   The bar shows only while the layer is held, as the hidden menu bar does
+#   on hover.
+# - Binary tiling (river-bsp-layout) with jjang's 24 px gaps.
+# - Ctrl+Alt (jjang's Ctrl+Opt) works too, with the mouse and, on a keyboard
+#   kanata doesn't remap (the HHKB), with the same keys as the layer.
+# - Cmd+Space opens the launcher, Ctrl+Space switches to Hangul, Cmd+Tab and
+#   Cmd+` cycle windows, Ctrl+Cmd+Q locks, Cmd+Shift+3/4 take screenshots.
+# - Scrolling is "natural" on the touchpad and the TrackPoint.
 { pkgs, lib, ... }:
 let
   # Super+Shift+3: whole screen; Super+Shift+4: a region. Saved and copied.
@@ -27,9 +30,62 @@ let
     ${pkgs.wl-clipboard}/bin/wl-copy < "$f"
     ${pkgs.libnotify}/bin/notify-send -t 2000 "Screenshot" "$f" || true
   '';
+
+  # The bar: waybar starts hidden and SIGUSR1 toggles it, so this keeps the
+  # state and turns show/hide into toggles. river runs it on F23/F19, which
+  # kanata taps when the layer key goes down and up.
+  bar = pkgs.writeShellScriptBin "lm01-bar" ''
+    dir=''${XDG_RUNTIME_DIR:?}/lm01-bar
+    mkdir -p "$dir"
+    if [ "$1" = start ]; then
+      rm -f "$dir/visible"
+      echo $$ > "$dir/pid"
+      exec ${pkgs.waybar}/bin/waybar
+    fi
+    exec 9>"$dir/lock"
+    ${pkgs.util-linux}/bin/flock 9
+    pid=$(cat "$dir/pid" 2>/dev/null) || exit 0
+    case $1 in
+      show) [ -e "$dir/visible" ] || { kill -USR1 "$pid" && touch "$dir/visible"; } ;;
+      hide) [ -e "$dir/visible" ] && { kill -USR1 "$pid"; rm -f "$dir/visible"; } ;;
+    esac
+    exit 0
+  '';
+
+  # Tells kanata which base layer to use: `term` while Ghostty has focus
+  # (Cmd stays Super), `gui` otherwise (Cmd+key is Ctrl+key). ristate prints a
+  # line whenever the focused view or its title changes; wlrctl then asks
+  # which app is active.
+  keymode = pkgs.writeShellScriptBin "lm01-keymode" ''
+    last=
+    ${pkgs.ristate}/bin/ristate --title | while read -r _; do
+      if ${pkgs.wlrctl}/bin/wlrctl toplevel find state:active app_id:com.mitchellh.ghostty; then
+        mode=term
+      else
+        mode=gui
+      fi
+      [ "$mode" = "$last" ] && continue
+      printf '{"ChangeLayer":{"new":"%s"}}\n' "$mode" > /dev/tcp/127.0.0.1/7070 && last=$mode
+    done
+  '';
+
+  # TokyoNight-ish, as the borders below
+  colors = {
+    bg = "#1a1b26";
+    fg = "#c0caf5";
+    dim = "#565f89";
+    accent = "#7aa2f7";
+    warn = "#e0af68";
+    crit = "#f7768e";
+  };
 in
 {
-  home.packages = [ shot ];
+  home.packages = [
+    shot
+    bar
+    keymode
+    pkgs.poweralertd # low-battery notifications
+  ];
 
   # 1Password's SSH agent, the same keys as on the Macs (base.nix sets the macOS
   # socket on Darwin only)
@@ -55,58 +111,217 @@ in
     ];
   };
 
+  # Dark, as AppleInterfaceStyle = Dark on the Macs: GTK apps, and Firefox and
+  # Electron apps through the portal's color-scheme
+  dconf.settings."org/gnome/desktop/interface" = {
+    color-scheme = "prefer-dark";
+    gtk-theme = "Adwaita-dark";
+  };
+
+  # The lock screen (Ctrl+Cmd+Q, idle, sleep): the time and date over the
+  # desktop colour, and a password field once a key is pressed
+  xdg.configFile."gtklock/config.ini".text = ''
+    [main]
+    gtk-theme=Adwaita-dark
+    time-format=%H:%M
+    date-format=%A %-d %B
+    idle-hide=true
+    idle-timeout=10
+  '';
+  xdg.configFile."gtklock/style.css".text = ''
+    window {
+      background: ${colors.bg};
+    }
+    #clock-label {
+      font-family: "Noto Sans";
+      font-size: 72px;
+      font-weight: 300;
+      color: ${colors.fg};
+    }
+    #date-label {
+      font-family: "Noto Sans";
+      font-size: 18px;
+      color: ${colors.dim};
+      margin-bottom: 24px;
+    }
+    entry {
+      min-width: 260px;
+      border-radius: 8px;
+      background: alpha(${colors.fg}, 0.08);
+      color: ${colors.fg};
+      border: 1px solid ${colors.dim};
+    }
+    #warning-label, #error-label { color: ${colors.crit}; }
+  '';
+
+  # Notifications (screenshots, poweralertd's battery warnings)
+  services.mako = {
+    enable = true;
+    settings = {
+      font = "Noto Sans 11";
+      background-color = colors.bg;
+      text-color = colors.fg;
+      border-color = colors.accent;
+      border-radius = 8;
+      default-timeout = 5000;
+      anchor = "top-right";
+      margin = "24";
+    };
+  };
+
+  # The bar, shown only while the window layer is held (lm01-bar). It sits in
+  # the 24 px top gap the layout leaves (1 + 22 + 1), so showing it neither
+  # moves nor covers the windows.
+  programs.waybar = {
+    enable = true;
+    settings.main = {
+      layer = "overlay";
+      exclusive = false;
+      start_hidden = true;
+      position = "top";
+      height = 22;
+      margin = "1 24 0 24";
+      modules-left = [ "river/tags" ];
+      modules-center = [ "clock" ];
+      modules-right = [
+        "custom/ime"
+        "network"
+        "wireplumber"
+        "upower"
+      ];
+      "river/tags".hide-vacant = true;
+      clock = {
+        format = "{:%a %d %b  %H:%M}";
+        tooltip = false;
+      };
+      "custom/ime" = {
+        exec = ''[ "$(${pkgs.fcitx5}/bin/fcitx5-remote -n)" = hangul ] && echo 한 || echo A'';
+        interval = 2;
+        tooltip = false;
+      };
+      network = {
+        format-wifi = "{essid}";
+        format-ethernet = "wired";
+        format-disconnected = "offline";
+        tooltip = false;
+      };
+      wireplumber = {
+        format = "vol {volume}%";
+        format-muted = "muted";
+        tooltip = false;
+      };
+      # Both batteries together, as one figure (UPower's display device)
+      upower = {
+        format = "{percentage}";
+        show-icon = false;
+        tooltip = false;
+      };
+    };
+    style = ''
+      * {
+        font-family: "Noto Sans", "FiraCode Nerd Font";
+        font-size: 12px;
+        min-height: 0;
+        border: none;
+        border-radius: 0;
+      }
+      window#waybar {
+        background: alpha(${colors.bg}, 0.94);
+        color: ${colors.fg};
+        border-radius: 6px;
+      }
+      #tags button {
+        padding: 0 8px;
+        color: ${colors.dim};
+      }
+      #tags button.occupied { color: ${colors.fg}; }
+      #tags button.focused { color: ${colors.accent}; }
+      #tags button.urgent { color: ${colors.crit}; }
+      #clock, #custom-ime, #network, #wireplumber, #upower { padding: 0 10px; }
+      #network.disconnected, #wireplumber.muted { color: ${colors.dim}; }
+    '';
+  };
+
   xdg.configFile."river/init" = {
     executable = true;
     text = ''
       #!/bin/sh
-      # river-classic init (hosts/lm01/home.nix). Ctrl+Alt is the window manager's key.
+      # river-classic init (hosts/lm01/home.nix). The window layer is the `wm`
+      # mode, held with Tab or Caps Lock (kanata, ./keyboard.nix).
       m=Control+Alt
 
-      # Keyboard: Mac-like modifier row, Caps Lock as Super, macOS repeat speed
-      # (KeyRepeat 2 / InitialKeyRepeat 15 = 33/s after 225 ms)
-      riverctl keyboard-layout -options "caps:super,altwin:swap_alt_win" us
+      # Keyboard: kanata remaps the built-in keyboard, so plain us here.
+      # macOS repeat speed (KeyRepeat 2 / InitialKeyRepeat 15 = 33/s after 225 ms)
+      riverctl keyboard-layout us
       riverctl set-repeat 33 225
 
       # Pointers: natural scrolling everywhere; tap-to-click and two-finger
       # scroll on the touchpad; no touchpad while typing
       riverctl input 'pointer-*' natural-scroll enabled
       riverctl input 'pointer-*' disable-while-typing enabled
-      riverctl input 'pointer-*Synaptics*' tap enabled
-      riverctl input 'pointer-*Synaptics*' scroll-method two-finger
-      riverctl input 'pointer-*TrackPoint*' scroll-method button
-      riverctl input 'pointer-*TrackPoint*' scroll-button BTN_MIDDLE
+      riverctl input '*Synaptics*' tap enabled
+      riverctl input '*Synaptics*' scroll-method two-finger
+      riverctl input '*TrackPoint*' scroll-method button
+      riverctl input '*TrackPoint*' scroll-button BTN_MIDDLE
 
-      # Windows (as jjang's layer: H/J/K/L focus, Shift swaps)
+      # The window layer: kanata holds F24 while Tab or Caps Lock is held
+      riverctl declare-mode wm
+      riverctl map normal None F24 enter-mode wm
+      riverctl map -release wm None F24 enter-mode normal
+      for mode in normal wm; do
+        riverctl map $mode None F23 spawn 'lm01-bar show'
+        riverctl map $mode None F19 spawn 'lm01-bar hide'
+      done
+
+      # Layer keys, without a modifier in `wm` and with Ctrl+Alt anywhere
+      # (keyboards kanata doesn't remap). As jjang: H/J/K/L focus, Shift swaps,
+      # Opt (Alt) resizes, Cmd (Super) throws to another display.
+      layer() { # layer <mods> <key> <command...>
+        mods=$1 key=$2; shift 2
+        riverctl map wm "$mods" "$key" "$@"
+        case $mods in None) mods=$m ;; *) mods=$m+$mods ;; esac
+        riverctl map normal "$mods" "$key" "$@"
+      }
       for pair in h:left j:down k:up l:right Left:left Down:down Up:up Right:right; do
         key=''${pair%%:*} dir=''${pair#*:}
-        riverctl map normal $m $key focus-view $dir
-        riverctl map normal $m+Shift $key swap $dir
+        layer None $key focus-view $dir
+        layer Shift $key swap $dir
+        layer Super $key send-to-output $dir
       done
-      riverctl map normal $m Return spawn ghostty
-      riverctl map normal $m Z zoom
-      riverctl map normal $m F toggle-float
-      riverctl map normal $m M toggle-fullscreen
-      riverctl map normal Super Q close
+      for pair in h:--dec-vsplit l:--inc-vsplit k:--dec-hsplit j:--inc-hsplit; do
+        key=''${pair%%:*} cmd=''${pair#*:}
+        riverctl map -repeat wm Alt $key send-layout-cmd bsp-layout "$cmd 0.05"
+      done
+      layer None Return spawn ghostty
+      layer None Z zoom
+      layer None F toggle-float
+      layer None M toggle-fullscreen
+      layer None Q close
       riverctl map normal $m+Shift E exit
-      riverctl map-pointer normal $m BTN_LEFT move-view
-      riverctl map-pointer normal $m BTN_RIGHT resize-view
-
-      # Tags 1-9 (like Ctrl+1..9 for Spaces); Shift sends the window there
       for i in 1 2 3 4 5 6 7 8 9; do
         tags=$((1 << (i - 1)))
-        riverctl map normal $m $i set-focused-tags $tags
-        riverctl map normal $m+Shift $i set-view-tags $tags
+        layer None $i set-focused-tags $tags
+        layer Shift $i set-view-tags $tags
       done
-      riverctl map normal $m 0 set-focused-tags $(((1 << 32) - 1))
+      layer None 0 set-focused-tags $(((1 << 32) - 1))
+      # The mouse: drag to move, right-drag to resize (Ctrl+Opt, as jjang)
+      for mode in normal wm; do
+        case $mode in wm) mods=None ;; *) mods=$m ;; esac
+        riverctl map-pointer $mode $mods BTN_LEFT move-view
+        riverctl map-pointer $mode $mods BTN_RIGHT resize-view
+      done
 
-      # macOS shortcuts
+      # Cmd shortcuts (kanata sends Super for these, Ctrl for the rest)
       riverctl map normal Super Space spawn fuzzel
-      riverctl map normal Control+Super Q spawn 'waylock -fork-on-lock'
+      riverctl map normal Super Q close
+      riverctl map normal Super Tab focus-view next
+      riverctl map normal Super grave focus-view previous
+      riverctl map normal Control+Super Q spawn 'gtklock -d'
       riverctl map normal Super+Shift 3 spawn 'shot'
       riverctl map normal Super+Shift 4 spawn 'shot region'
 
       # Volume, mic, brightness keys (also on the lock screen)
-      for mode in normal locked; do
+      for mode in normal wm locked; do
         riverctl map -repeat $mode None XF86AudioRaiseVolume spawn 'wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+'
         riverctl map -repeat $mode None XF86AudioLowerVolume spawn 'wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-'
         riverctl map $mode None XF86AudioMute spawn 'wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle'
@@ -115,7 +330,7 @@ in
         riverctl map -repeat $mode None XF86MonBrightnessDown spawn 'brightnessctl set 5%-'
       done
 
-      # Look: jjang's 24 px gaps
+      # Look
       riverctl background-color 0x1a1b26
       riverctl border-color-focused 0x7aa2f7
       riverctl border-color-unfocused 0x292e42
@@ -124,16 +339,21 @@ in
       riverctl set-cursor-warp disabled
 
       # Session: portals and the IME need the Wayland env in D-Bus; then the
-      # input method, 1Password (SSH agent), idle locking, the layout
+      # input method, 1Password (SSH agent), the bar, notifications, battery
+      # warnings, kanata's layer switch, idle locking, the layout
       dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE
       riverctl spawn 'fcitx5 -d --replace'
       riverctl spawn '1password --silent'
+      riverctl spawn 'lm01-bar start'
+      riverctl spawn mako
+      riverctl spawn poweralertd
+      riverctl spawn lm01-keymode
       riverctl spawn "swayidle -w \
-        timeout 300 'waylock -fork-on-lock' \
+        timeout 300 'gtklock -d' \
         timeout 600 'wlopm --off \*' resume 'wlopm --on \*' \
-        before-sleep 'waylock -fork-on-lock'"
-      riverctl default-layout rivertile
-      exec rivertile -view-padding 12 -outer-padding 12
+        before-sleep 'gtklock -d'"
+      riverctl default-layout bsp-layout
+      exec river-bsp-layout --inner-gap 12 --outer-gap 24
     '';
   };
 }
