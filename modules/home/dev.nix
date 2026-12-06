@@ -1,6 +1,12 @@
 # Baseline toolchains for work outside a project devShell. Project-specific
 # versions belong in that repo's flake.nix (loaded by direnv), not here.
-{ pkgs, ... }: {
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+{
   home.packages = with pkgs; [
     go
     rustup # run `rustup default stable` once to install a toolchain
@@ -82,6 +88,30 @@
       + builtins.readFile ../../claude/agent-check.sh;
     })
   ];
+
+  # Empty Go's build cache weekly. Go only trims entries unused for 5 days, so
+  # with daily Go work it grows without bound (16 GB on cm02 by 2026-12-06).
+  # The next build of each module is slower; a build running at that moment
+  # may fail once and succeed on retry.
+  launchd.agents.go-cache-clean = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
+    enable = true;
+    config = {
+      ProgramArguments = [
+        "${pkgs.go}/bin/go"
+        "clean"
+        "-cache"
+      ];
+      StartCalendarInterval = [
+        {
+          Weekday = 0; # Sunday
+          Hour = 5;
+          Minute = 0;
+        }
+      ];
+      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/go-cache-clean.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/go-cache-clean.log";
+    };
+  };
 
   # Where `go install` and `cargo install` put binaries
   home.sessionPath = [
