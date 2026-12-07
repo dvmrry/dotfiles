@@ -59,9 +59,9 @@ in
   hardware.enableRedistributableFirmware = true;
   hardware.cpu.amd.updateMicrocode = true;
 
-  # NVIDIA: proprietary kernel module with the GSP firmware off. The open
-  # module needs GSP, whose heap reserves ~434 MiB of VRAM; without it the
-  # 27B's 80K-context profile fits.
+  # NVIDIA: proprietary kernel module. GSP firmware on (2026-12-07 test for
+  # larp's Xid 109 hang); its heap reserves ~250 MiB more VRAM than GSP off,
+  # which is what the 27B's 80K-context profile once needed.
   services.xserver.videoDrivers = [ "nvidia" ];
   hardware.nvidia = {
     open = false;
@@ -69,7 +69,7 @@ in
     # ray-traced cutscene on 595 whatever else is changed; the upstream fix
     # (larp PR #1690) was confirmed on 615.78.
     branch = "latest";
-    gsp.enable = false;
+    gsp.enable = true;
     modesetting.enable = true;
     nvidiaPersistenced = true; # driver stays initialised between engine runs
     # patchelf 0.19.2 breaks a binary when one call sets both its interpreter
@@ -89,7 +89,6 @@ in
       else
         driver;
   };
-  boot.extraModprobeConfig = "options nvidia NVreg_EnableGpuFirmware=0";
   # GPU tuning, applied at boot (neither setting survives a driver reload).
   # Decode is memory-bandwidth-bound, and under CUDA GeForce cards sit in P2
   # at 10251 MHz. Measured on the 27B: +2500 -> 11501 MHz, +10%; +4500 clean;
