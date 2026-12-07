@@ -65,6 +65,10 @@ in
   services.xserver.videoDrivers = [ "nvidia" ];
   hardware.nvidia = {
     open = false;
+    # 615 (latest) instead of 595 (stable): larp hangs the GPU (Xid 109) at a
+    # ray-traced cutscene on 595 whatever else is changed; the upstream fix
+    # (larp PR #1690) was confirmed on 615.78.
+    branch = "latest";
     gsp.enable = false;
     modesetting.enable = true;
     nvidiaPersistenced = true; # driver stays initialised between engine runs
