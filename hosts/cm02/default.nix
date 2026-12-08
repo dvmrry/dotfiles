@@ -32,6 +32,8 @@
     "runelite"
     # Obsidian, for the local vault at ~/vault (its own git repo, no sync). Updates itself, like claude.
     "obsidian"
+    # Fluxer: open-source chat (text, voice, video), Discord-like. Updates itself, like claude.
+    "fluxer"
   ];
 
   # jjang (tiling WM) owns window placement here; macOS's own edge tiling is a second writer for the same
