@@ -10,10 +10,22 @@ cd "$(dirname "$0")/.." || exit 1
 # tiny per-system ones. Anything else uncached is reported as a failure.
 expected='^(nixos-version|darwin-version|darwin-uninstaller|darwin-rebuild|darwin-option|darwin-manpages|darwin-manual-html|darwin-help|delta-wrapped|nvidia-.*|steam.*|lutris-.*|protontricks-.*|nvtop-.*|llama-cpp-.*|punktfunk-.*|agent-check|hm-session-vars.*|home-manager-path|man-paths|.*-fish-completions|dummy-.*|home-configuration-reference-manpage|neovim-[0-9.]+-nvim|fcitx5-with-addons-.*|gtk3-immodule\.cache|shot|lm01-.*)$'
 
+# Apply the Nix function $1 to the flake attribute $2 and print JSON. Uses
+# iets (numtide/iets, from modules/home/dev.nix) when it's on PATH: same
+# answers, 5-7x faster, and its cache makes a re-run with no Nix changes take
+# milliseconds. Falls back to nix if iets is missing or fails.
+flake_json() {
+  if command -v iets >/dev/null; then
+    iets eval --json --strict --impure \
+      -E "($1) (builtins.getFlake \"git+file://$PWD\").$2" 2>/dev/null && return
+  fi
+  nix eval --json ".#$2" --apply "$1"
+}
+
 hosts=("$@")
 if [ ${#hosts[@]} -eq 0 ]; then
   for kind in darwinConfigurations nixosConfigurations; do
-    for h in $(nix eval --json ".#$kind" --apply builtins.attrNames | tr -d '[]"' | tr , ' '); do
+    for h in $(flake_json builtins.attrNames "$kind" | tr -d '[]"' | tr , ' '); do
       hosts+=("$kind.$h")
     done
   done
@@ -26,12 +38,12 @@ fi
 status=0
 for h in "${hosts[@]}"; do
   # System packages plus dm's Home Manager packages, with the host's caches.
-  json=$(nix eval --json ".#$h.config" --apply 'c: {
+  json=$(flake_json 'c: {
     caches = let s = builtins.tryEval (c.nix.settings.substituters or [ ]); in
       if s.success && s.value != [ ] then s.value else [ "https://cache.nixos.org/" ];
     pkgs = map (p: { name = p.name or "?"; out = p.outPath; unfree = p.meta.unfree or false; })
       (c.environment.systemPackages ++ (c.home-manager.users.dm.home.packages or [ ]));
-  }' 2>/dev/null) || {
+  }' "$h.config" 2>/dev/null) || {
     echo "$h: EVAL FAILED"
     nix eval ".#$h.config.system.build.toplevel.drvPath" 2>&1 | tail -5
     status=1
