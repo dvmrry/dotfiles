@@ -1,7 +1,7 @@
 # ThinkPad T480 (20L5S01J00): i7-8550U, 24 GB, 1080p IPS (LG LP140WF6-SPB7),
 # 256 GB NVMe, Intel 8265 Wi-Fi, I219-V Ethernet. The laptop: mostly a terminal
 # into the other boxes. BIOS 1.51 / EC 1.22 (Lenovo ISO, 2026-12-05), Secure
-# Boot off. Desktop (river-classic, Hangul, 1Password): ./desktop.nix and
+# Boot off. Desktop (Hyprland + facet, Hangul, 1Password): ./desktop.nix and
 # ./home.nix; keyboard remapping (kanata): ./keyboard.nix.
 { pkgs, inputs, ... }: {
   imports = [
@@ -14,6 +14,12 @@
     ./desktop.nix
     ./keyboard.nix
     ./fingerprint.nix
+    # ./llm.nix: facet's on-device Qwen3.5-2B, off since 2026-12-07: facet's
+    # router (facet-router, a user service from facet's own module) takes the
+    # commands and escalates open questions to im01/gm01 and the cloud (Dave:
+    # "do we even need the 2b?", then "yeah this works for me"). Uncomment to
+    # bring it back; facet's "lm01" route still knows where it listens.
+    ./hyprland.nix
     ../../modules/nixos/base.nix
   ];
 
@@ -87,6 +93,7 @@
     extraGroups = [
       "wheel"
       "video"
+      "i2c" # ddcutil: external monitor brightness
     ];
     # Login shell (bash, interactive fish): modules/nixos/base.nix
     # 1Password id_ed25519

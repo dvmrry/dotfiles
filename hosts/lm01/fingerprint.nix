@@ -65,9 +65,9 @@ in
   # Where a finger counts: sudo at the laptop (after the forwarded SSH agent,
   # before the password; see ./default.nix) and polkit (1Password's unlock,
   # admin prompts), each waiting 10 s before falling back to the password.
-  # The lock screen is hyprlock, which reads the sensor itself, in parallel
-  # with its password field (./home.nix), so its PAM service stays password
-  # only.
+  # The lock screens read the sensor in parallel with their password field
+  # (hyprlock itself, ./home.nix; facet through its own two services, below),
+  # so their password services stay password only.
   security.pam.services =
     lib.genAttrs [ "sudo" "polkit-1" ] (_: {
       fprintAuth = true;
@@ -92,7 +92,29 @@ in
         ]
         (_: {
           fprintAuth = false;
-        });
+        })
+    # facet's lock screen checks both at once, like hyprlock: the password on
+    # facet-lock, a finger on facet-lock-finger (only the reader: no password
+    # fallback inside it, each try ends after one finger or an hour and facet
+    # starts the next). An hour, not 30 s: this driver doesn't release the
+    # sensor when a try times out, and it stays dead until fprintd quits, so
+    # facet then leaves it alone for 40 s (facet's platform/Unlock.qml).
+    // {
+      # A wrong password is answered at once: pam_unix's usual 2 s wait made
+      # the lock feel slow (Dave 2026-12-06). Login and sudo keep the wait.
+      facet-lock = {
+        fprintAuth = false;
+        nodelay = true;
+      };
+      facet-lock-finger = {
+        fprintAuth = true;
+        unixAuth = false;
+        rules.auth.fprintd.settings = {
+          timeout = 3600;
+          max-tries = 1;
+        };
+      };
+    };
 
   environment.systemPackages = [ config.services.fprintd.package ];
 }

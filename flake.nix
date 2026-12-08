@@ -11,6 +11,11 @@
     nixpkgs-cluster.url = "github:NixOS/nixpkgs/6ebfbc3";
     # Talos v1.14.x: talosctl. Bump when Talos is upgraded.
     nixpkgs-talos.url = "github:NixOS/nixpkgs/e21fec321d73511849707a7585e4ea155ee4bf40";
+    # lm01's newer-than-main builds: facet's Ask router (hosts/lm01/facet-home.nix:
+    # the main pin's rustc 1.98.1 can't compile candle-core) and llama.cpp for the
+    # on-device model (hosts/lm01/llm.nix, not imported now: the main pin's can't
+    # load Qwen3.5). Bump on its own.
+    nixpkgs-llm.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 
     nix-darwin = {
       url = "github:LnL7/nix-darwin/master";
@@ -43,6 +48,21 @@
     # (built against any other nixpkgs, every update compiles for ~1 h).
     # nix-stable moves only on releases, and only to cached commits.
     punktfunk.url = "git+https://git.unom.io/unom/punktfunk?ref=nix-stable&shallow=1";
+
+    # Dave's own shell for lm01 (hosts/lm01/facet-home.nix). A local path
+    # until the repo is on GitHub: `nix flake update facet` after changes.
+    facet = {
+      url = "path:/Users/dm/src/gh/dvmrry/facet";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    # Dave's homelab and day CLIs (one contract: --json, exit codes,
+    # `describe`), for facet's agent on lm01 (hosts/lm01/medina-tools-home.nix).
+    # A local path like facet's: `nix flake update medina-tools` after changes.
+    medina-tools = {
+      url = "path:/Users/dm/src/gh/dvmrry/medina-tools";
+      flake = false;
+    };
   };
 
   outputs =

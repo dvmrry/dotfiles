@@ -134,6 +134,22 @@
         "type": "github"
       }
     },
+    "facet": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "narHash": "sha256-QMaUpXudjR/KXQZl650+k2UBethOI4gtcvZidpNUZv4=",
+        "path": "/Users/dm/src/gh/dvmrry/facet",
+        "type": "path"
+      },
+      "original": {
+        "path": "/Users/dm/src/gh/dvmrry/facet",
+        "type": "path"
+      }
+    },
     "flake-compat": {
       "flake": false,
       "locked": {
@@ -233,6 +249,18 @@
         "owner": "nix-community",
         "repo": "home-manager",
         "type": "github"
+      }
+    },
+    "medina-tools": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-j+qZkiF2DrUld7c+1PZQ9FAv7bUnRYVInAIVto//Jco=",
+        "path": "/Users/dm/src/gh/dvmrry/medina-tools",
+        "type": "path"
+      },
+      "original": {
+        "path": "/Users/dm/src/gh/dvmrry/medina-tools",
+        "type": "path"
       }
     },
     "nix": {
@@ -359,6 +387,22 @@
         "type": "github"
       }
     },
+    "nixpkgs-llm": {
+      "locked": {
+        "lastModified": 1796307004,
+        "narHash": "sha256-sIqF3AGEo0BfrfsKxVQ5jdtEAwMInffjfJ5QCdL83lw=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "9166c1c574e359658c018c4a8a852ded7e553a18",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixpkgs-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
     "nixpkgs-regression": {
       "locked": {
         "lastModified": 1643052045,
@@ -464,12 +508,15 @@
       "inputs": {
         "determinate": "determinate",
         "disko": "disko",
+        "facet": "facet",
         "home-manager": "home-manager",
+        "medina-tools": "medina-tools",
         "nix-darwin": "nix-darwin",
         "nixCats": "nixCats",
         "nixos-hardware": "nixos-hardware",
         "nixpkgs": "nixpkgs_3",
         "nixpkgs-cluster": "nixpkgs-cluster",
+        "nixpkgs-llm": "nixpkgs-llm",
         "nixpkgs-talos": "nixpkgs-talos",
         "punktfunk": "punktfunk"
       }

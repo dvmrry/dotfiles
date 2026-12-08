@@ -1,19 +1,8 @@
-# lm01's user side: river's init, the bar, Ghostty, and the 1Password SSH agent.
-#
-# Laid out to feel like Dave's Macs (cm02: jjang, hidden menu bar and Dock):
-# - The keyboard is remapped by kanata (./keyboard.nix): the key beside the
-#   space bar is Cmd, and Cmd+key acts as on a Mac in every app.
-# - Hold Tab or Caps Lock for the window layer, as jjang's hold-Tab layer:
-#   H/J/K/L focus, Shift swaps, Opt resizes, Cmd throws to another display,
-#   1-9 switch tags (Shift sends the window), the mouse moves and resizes.
-#   The bar shows only while the layer is held, as the hidden menu bar does
-#   on hover.
-# - Binary tiling (river-bsp-layout) with jjang's 24 px gaps.
-# - Ctrl+Alt (jjang's Ctrl+Opt) works too, with the mouse and, on a keyboard
-#   kanata doesn't remap (the HHKB), with the same keys as the layer.
-# - Cmd+Space opens the launcher (Vicinae), Ctrl+Space switches to Hangul, Cmd+Tab and
-#   Cmd+` cycle windows, Ctrl+Cmd+Q locks, Cmd+Shift+3/4 take screenshots.
-# - Scrolling is "natural" on the touchpad and the TrackPoint.
+# lm01's user side: Hyprland and facet (./hyprland-home.nix, ./facet-home.nix),
+# Ghostty, the 1Password SSH agent and the daily apps. Laid out to feel like
+# Dave's Macs (cm02: jjang + Cmd): the keyboard is remapped by kanata
+# (./keyboard.nix), Cmd+key acts as on a Mac, hold Tab or Caps Lock for the
+# window layer.
 {
   pkgs,
   lib,
@@ -36,39 +25,21 @@ let
     ${pkgs.libnotify}/bin/notify-send -t 2000 "Screenshot" "$f" || true
   '';
 
-  # The bar: waybar starts hidden and SIGUSR1 toggles it, so this keeps the
-  # state and turns show/hide into toggles. river runs it on F23/F19, which
-  # kanata taps when the layer key goes down and up.
-  bar = pkgs.writeShellScriptBin "lm01-bar" ''
-    dir=''${XDG_RUNTIME_DIR:?}/lm01-bar
-    mkdir -p "$dir"
-    if [ "$1" = start ]; then
-      rm -f "$dir/visible"
-      echo $$ > "$dir/pid"
-      exec ${pkgs.waybar}/bin/waybar
-    fi
-    exec 9>"$dir/lock"
-    ${pkgs.util-linux}/bin/flock 9
-    pid=$(cat "$dir/pid" 2>/dev/null) || exit 0
-    case $1 in
-      show) [ -e "$dir/visible" ] || { kill -USR1 "$pid" && touch "$dir/visible"; } ;;
-      hide) [ -e "$dir/visible" ] && { kill -USR1 "$pid"; rm -f "$dir/visible"; } ;;
-    esac
-    exit 0
-  '';
-
   # Tells kanata which base layer to use: `term` while Ghostty has focus
-  # (Cmd stays Super), `gui` otherwise (Cmd+key is Ctrl+key). ristate prints a
-  # line whenever the focused view or its title changes; wlrctl then asks
-  # which app is active.
+  # (Cmd stays Super), `gui` otherwise (Cmd+key is Ctrl+key). Hyprland's
+  # exec-once starts it.
   keymode = pkgs.writeShellScriptBin "lm01-keymode" ''
     last=
-    ${pkgs.ristate}/bin/ristate --title | while read -r _; do
-      if ${pkgs.wlrctl}/bin/wlrctl toplevel find state:active app_id:com.mitchellh.ghostty; then
-        mode=term
-      else
-        mode=gui
-      fi
+    # One line per focus change: the active app's id (Hyprland's event socket)
+    events() {
+      ${pkgs.socat}/bin/socat -U - "UNIX-CONNECT:$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket2.sock" |
+        while read -r line; do
+          case $line in "activewindow>>"*) app=''${line#activewindow>>}; echo "''${app%%,*}" ;; esac
+        done
+    }
+    is_term() { [ "$1" = com.mitchellh.ghostty ]; }
+    events | while read -r app; do
+      if is_term "$app"; then mode=term; else mode=gui; fi
       [ "$mode" = "$last" ] && continue
       printf '{"ChangeLayer":{"new":"%s"}}\n' "$mode" > /dev/tcp/127.0.0.1/7070 && last=$mode
     done
@@ -80,23 +51,27 @@ let
     exec ${pkgs.bash}/bin/bash ${../../scripts/osrs} "$@"
   '';
 
-  # TokyoNight-ish, as the borders below
-  colors = {
-    bg = "#1a1b26";
-    fg = "#c0caf5";
-    dim = "#565f89";
-    accent = "#7aa2f7";
-    warn = "#e0af68";
-    crit = "#f7768e";
-  };
+  # facet's palette (github.com/dvmrry/facet, shell/theme/palette.json): the
+  # one source for the shell and everything around it.
+  # Black, bone and one red; `line` (bone a third of the way to black) for
+  # window borders.
+  palette = inputs.facet.lib.palette;
+  # "#0e0e0d" -> "rgb(0e0e0d)" / "0e0e0d" for the configs that want it so
+  rgb = c: "rgb(${lib.removePrefix "#" c})";
+  hex = lib.removePrefix "#";
 in
 {
+  imports = [
+    ./hyprland-home.nix
+    ./shells-home.nix
+    ./facet-home.nix
+    ./medina-tools-home.nix
+  ];
+
   # Daily apps from cm02 that have Linux builds (Claude.app has none)
   home.packages = [
     shot
-    bar
     keymode
-    pkgs.poweralertd # low-battery notifications
     pkgs.obsidian # notes (~/vault on cm02, its own git repo)
     pkgs.runelite # OSRS; `osrs` starts it logged in (Jagex session from 1Password)
     osrs
@@ -114,6 +89,33 @@ in
   programs.ghostty = {
     enable = lib.mkForce true;
     package = lib.mkForce pkgs.ghostty;
+    # facet's palette here; the Macs keep base.nix's theme
+    settings.theme = lib.mkForce "facet";
+    themes.facet = {
+      background = hex palette.bg;
+      foreground = hex palette.text;
+      cursor-color = hex palette.text;
+      selection-background = hex palette.hair;
+      selection-foreground = hex palette.text;
+      palette = lib.imap0 (i: name: "${toString i}=${palette.ansi.${name}}") [
+        "black"
+        "red"
+        "green"
+        "yellow"
+        "blue"
+        "magenta"
+        "cyan"
+        "white"
+        "bright_black"
+        "bright_red"
+        "bright_green"
+        "bright_yellow"
+        "bright_blue"
+        "bright_magenta"
+        "bright_cyan"
+        "bright_white"
+      ];
+    };
     settings.keybind = lib.mkForce [
       "super+c=copy_to_clipboard"
       "super+v=paste_from_clipboard"
@@ -133,6 +135,20 @@ in
   dconf.settings."org/gnome/desktop/interface" = {
     color-scheme = "prefer-dark";
     gtk-theme = "Adwaita-dark";
+    accent-color = "slate"; # libadwaita's grey: nothing blue against bone
+  };
+
+  # The pointer: facet's own cursors (the Viewfinder set, picked by Dave
+  # 2026-12-06), for GTK, Xwayland and Hyprland. hyprcursor.enable puts the
+  # theme in Hyprland's own environment, which every app started from it
+  # inherits: without it apps fell back to their toolkit's default cursor.
+  home.pointerCursor = {
+    package = inputs.facet.packages.${pkgs.stdenv.hostPlatform.system}.cursors;
+    name = "facet";
+    size = 24;
+    gtk.enable = true;
+    x11.enable = true;
+    hyprcursor.enable = true;
   };
 
   # The lock screen (Ctrl+Cmd+Q, idle, sleep): the time and date over the
@@ -151,22 +167,23 @@ in
         ready_message = "Touch the sensor or type your password";
         present_message = "Reading...";
       };
-      background = [ { color = "rgb(1a1b26)"; } ];
+      # facet's fallback lock (when facet isn't running): its palette and type
+      background = [ { color = rgb palette.bg; } ];
       label = [
         {
           text = "cmd[update:1000] date +%H:%M";
-          font_family = "Noto Sans Light";
+          font_family = "Newsreader Light";
           font_size = 72;
-          color = "rgb(c0caf5)";
+          color = rgb palette.text;
           position = "0, 140";
           halign = "center";
           valign = "center";
         }
         {
           text = ''cmd[update:60000] date "+%A %-d %B"'';
-          font_family = "Noto Sans";
+          font_family = "Newsreader Italic";
           font_size = 18;
-          color = "rgb(565f89)";
+          color = rgb palette.subtext;
           position = "0, 70";
           halign = "center";
           valign = "center";
@@ -174,9 +191,9 @@ in
         {
           # fingerprint status ("Touch the sensor...", or why it failed)
           text = "$FPRINTPROMPT";
-          font_family = "Noto Sans";
-          font_size = 13;
-          color = "rgb(565f89)";
+          font_family = "Departure Mono";
+          font_size = 12;
+          color = rgb palette.muted;
           position = "0, -70";
           halign = "center";
           valign = "center";
@@ -186,12 +203,12 @@ in
         {
           size = "260, 40";
           outline_thickness = 1;
-          rounding = 8;
-          outer_color = "rgb(565f89)";
-          inner_color = "rgba(c0caf514)";
-          font_color = "rgb(c0caf5)";
-          check_color = "rgb(7aa2f7)";
-          fail_color = "rgb(f7768e)";
+          rounding = 0;
+          outer_color = rgb palette.hair;
+          inner_color = rgb palette.bg;
+          font_color = rgb palette.text;
+          check_color = rgb palette.line;
+          fail_color = rgb palette.red;
           fail_text = "$FAIL";
           placeholder_text = "Password";
           dots_center = true;
@@ -205,14 +222,31 @@ in
   };
 
   # GTK3's own dark switch, for GTK apps that don't ask the portal
+  # Links open in Firefox. Nothing said so before, and DankMaterialShell's
+  # DMS's dms-open.desktop (from the shell trials, since removed) also claimed
+  # http(s), so links went to DMS's browser picker and died whenever DMS
+  # wasn't the running shell (Dave 2026-12-06: links from facet's Ask didn't
+  # open)
+  xdg.mimeApps = {
+    enable = true;
+    defaultApplications = lib.genAttrs [
+      "text/html"
+      "application/xhtml+xml"
+      "x-scheme-handler/http"
+      "x-scheme-handler/https"
+      "x-scheme-handler/about"
+      "x-scheme-handler/unknown"
+    ] (_: "firefox.desktop");
+  };
+
   xdg.configFile."gtk-3.0/settings.ini".text = ''
     [Settings]
     gtk-application-prefer-dark-theme=1
   '';
 
-  # No GTK title bars: GTK draws its own (river can't turn them off) and a tiled
-  # window doesn't need one. Only the plain default title bar goes; apps that
-  # put buttons in their header (file pickers) keep it. From the river wiki.
+  # No GTK title bars: GTK draws its own and a tiled window doesn't need one
+  # (hyprbars draws facet's). Only the plain default title bar goes; apps that
+  # put buttons in their header (file pickers) keep it.
   xdg.configFile."gtk-3.0/gtk.css".text = ''
     headerbar.default-decoration {
       margin-bottom: 50px;
@@ -223,268 +257,4 @@ in
       box-shadow: none;
     }
   '';
-
-  # The launcher (Cmd+Space): Vicinae, Raycast-like (apps, clipboard history,
-  # files, calculator, extensions). A layer-shell overlay, started with the
-  # graphical session (river-session.target in ./desktop.nix).
-  programs.vicinae = {
-    enable = true;
-    systemd.enable = true;
-    settings = {
-      # Its input helper watches and injects keystrokes (paste into the
-      # active window, snippets); without it, results are copied instead
-      input_server.enabled = false;
-      tray.enabled = false; # the bar has no tray
-      telemetry.system_info = false;
-      # Raycast: closes when you click away, starts fresh each time
-      close_on_focus_loss = true;
-      pop_to_root_on_close = true;
-      launcher_window.layer_shell.keyboard_interactivity = "on_demand";
-      theme.dark.name = "tokyonight";
-    };
-    themes.tokyonight = {
-      meta = {
-        version = 1;
-        name = "Tokyo Night";
-        description = "lm01's colours (the bar, borders, lock screen)";
-        variant = "dark";
-        inherits = "vicinae-dark";
-      };
-      colors = {
-        core = {
-          background = colors.bg;
-          foreground = colors.fg;
-          secondary_background = "#16161e";
-          border = "#292e42";
-          inherit (colors) accent;
-        };
-        accents = {
-          blue = colors.accent;
-          green = "#9ece6a";
-          magenta = "#bb9af7";
-          orange = "#ff9e64";
-          purple = "#9d7cd8";
-          red = colors.crit;
-          yellow = colors.warn;
-          cyan = "#7dcfff";
-        };
-      };
-    };
-  };
-
-  # Notifications (screenshots, poweralertd's battery warnings)
-  services.mako = {
-    enable = true;
-    settings = {
-      font = "Noto Sans 11";
-      background-color = colors.bg;
-      text-color = colors.fg;
-      border-color = colors.accent;
-      border-radius = 8;
-      default-timeout = 5000;
-      anchor = "top-right";
-      margin = "24";
-    };
-  };
-
-  # The bar, shown only while the window layer is held (lm01-bar). It sits in
-  # the 24 px top gap the layout leaves (1 + 22 + 1), so showing it neither
-  # moves nor covers the windows.
-  programs.waybar = {
-    enable = true;
-    settings.main = {
-      layer = "overlay";
-      exclusive = false;
-      start_hidden = true;
-      position = "top";
-      height = 22;
-      margin = "1 24 0 24";
-      modules-left = [ "river/tags" ];
-      modules-center = [ "clock" ];
-      modules-right = [
-        "custom/ime"
-        "network"
-        "wireplumber"
-        "upower"
-      ];
-      "river/tags".hide-vacant = true;
-      clock = {
-        format = "{:%a %d %b  %H:%M}";
-        tooltip = false;
-      };
-      "custom/ime" = {
-        exec = ''[ "$(${pkgs.fcitx5}/bin/fcitx5-remote -n)" = hangul ] && echo 한 || echo A'';
-        interval = 2;
-        tooltip = false;
-      };
-      network = {
-        format-wifi = "{essid}";
-        format-ethernet = "wired";
-        format-disconnected = "offline";
-        tooltip = false;
-      };
-      wireplumber = {
-        format = "vol {volume}%";
-        format-muted = "muted";
-        tooltip = false;
-      };
-      # Both batteries together, as one figure (UPower's display device)
-      upower = {
-        format = "{percentage}";
-        show-icon = false;
-        tooltip = false;
-      };
-    };
-    style = ''
-      * {
-        font-family: "Noto Sans", "FiraCode Nerd Font";
-        font-size: 12px;
-        min-height: 0;
-        border: none;
-        border-radius: 0;
-      }
-      window#waybar {
-        background: alpha(${colors.bg}, 0.94);
-        color: ${colors.fg};
-        border-radius: 6px;
-      }
-      #tags button {
-        padding: 0 8px;
-        color: ${colors.dim};
-      }
-      #tags button.occupied { color: ${colors.fg}; }
-      #tags button.focused { color: ${colors.accent}; }
-      #tags button.urgent { color: ${colors.crit}; }
-      #clock, #custom-ime, #network, #wireplumber, #upower { padding: 0 10px; }
-      #network.disconnected, #wireplumber.muted { color: ${colors.dim}; }
-    '';
-  };
-
-  xdg.configFile."river/init" = {
-    executable = true;
-    text = ''
-      #!/bin/sh
-      # river-classic init (hosts/lm01/home.nix). The window layer is the `wm`
-      # mode, held with Tab or Caps Lock (kanata, ./keyboard.nix).
-      m=Control+Alt
-
-      # Keyboard: kanata remaps the built-in keyboard, so plain us here.
-      # macOS repeat speed (KeyRepeat 2 / InitialKeyRepeat 15 = 33/s after 225 ms)
-      riverctl keyboard-layout us
-      riverctl set-repeat 33 225
-
-      # Pointers: natural scrolling everywhere; tap-to-click and two-finger
-      # scroll on the touchpad; no touchpad while typing
-      riverctl input 'pointer-*' natural-scroll enabled
-      riverctl input 'pointer-*' disable-while-typing enabled
-      riverctl input '*Synaptics*' tap enabled
-      riverctl input '*Synaptics*' scroll-method two-finger
-      riverctl input '*TrackPoint*' scroll-method button
-      riverctl input '*TrackPoint*' scroll-button BTN_MIDDLE
-
-      # The window layer: kanata holds F24 while Tab or Caps Lock is held
-      riverctl declare-mode wm
-      riverctl map normal None F24 enter-mode wm
-      riverctl map -release wm None F24 enter-mode normal
-      for mode in normal wm; do
-        riverctl map $mode None F23 spawn 'lm01-bar show'
-        riverctl map $mode None F19 spawn 'lm01-bar hide'
-      done
-
-      # Layer keys, without a modifier in `wm` and with Ctrl+Alt anywhere
-      # (keyboards kanata doesn't remap). As jjang: H/J/K/L focus, Shift swaps,
-      # Opt (Alt) resizes, Cmd (Super) throws to another display.
-      layer() { # layer <mods> <key> <command...>
-        mods=$1 key=$2; shift 2
-        riverctl map wm "$mods" "$key" "$@"
-        case $mods in None) mods=$m ;; *) mods=$m+$mods ;; esac
-        riverctl map normal "$mods" "$key" "$@"
-      }
-      for pair in h:left j:down k:up l:right Left:left Down:down Up:up Right:right; do
-        key=''${pair%%:*} dir=''${pair#*:}
-        layer None $key focus-view $dir
-        layer Shift $key swap $dir
-        layer Super $key send-to-output $dir
-      done
-      for pair in h:--dec-vsplit l:--inc-vsplit k:--dec-hsplit j:--inc-hsplit; do
-        key=''${pair%%:*} cmd=''${pair#*:}
-        riverctl map -repeat wm Alt $key send-layout-cmd bsp-layout "$cmd 0.05"
-      done
-      layer None Return spawn ghostty
-      layer None Z zoom
-      layer None F toggle-float
-      layer None M toggle-fullscreen
-      layer None Q close
-      riverctl map normal $m+Shift E exit
-      for i in 1 2 3 4 5 6 7 8 9; do
-        tags=$((1 << (i - 1)))
-        layer None $i set-focused-tags $tags
-        layer Shift $i set-view-tags $tags
-      done
-      layer None 0 set-focused-tags $(((1 << 32) - 1))
-      # The mouse: drag to move, right-drag to resize (Ctrl+Opt, as jjang)
-      for mode in normal wm; do
-        case $mode in wm) mods=None ;; *) mods=$m ;; esac
-        riverctl map-pointer $mode $mods BTN_LEFT move-view
-        riverctl map-pointer $mode $mods BTN_RIGHT resize-view
-      done
-
-      # Cmd shortcuts (kanata sends Super for these, Ctrl for the rest)
-      riverctl map normal Super Space spawn 'vicinae toggle'
-      riverctl map normal Super Q close
-      riverctl map normal Super Tab focus-view next
-      riverctl map normal Super grave focus-view previous
-      riverctl map normal Control+Super Q spawn 'loginctl lock-session'
-      riverctl map normal Super+Shift 3 spawn 'shot'
-      riverctl map normal Super+Shift 4 spawn 'shot region'
-
-      # Volume, mic, brightness keys (also on the lock screen)
-      for mode in normal wm locked; do
-        riverctl map -repeat $mode None XF86AudioRaiseVolume spawn 'wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+'
-        riverctl map -repeat $mode None XF86AudioLowerVolume spawn 'wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-'
-        riverctl map $mode None XF86AudioMute spawn 'wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle'
-        riverctl map $mode None XF86AudioMicMute spawn 'wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle'
-        riverctl map -repeat $mode None XF86MonBrightnessUp spawn 'brightnessctl set 5%+'
-        riverctl map -repeat $mode None XF86MonBrightnessDown spawn 'brightnessctl set 5%-'
-      done
-
-      # Look
-      riverctl background-color 0x1a1b26
-      riverctl border-color-focused 0x7aa2f7
-      riverctl border-color-unfocused 0x292e42
-      riverctl border-width 2
-      # Dialogs that shouldn't tile: the polkit prompt (1Password, admin)
-      riverctl rule-add -app-id '*polkit*' float
-      riverctl focus-follows-cursor disabled
-      riverctl set-cursor-warp disabled
-
-      # Session: portals and the IME need the Wayland env in D-Bus, and the
-      # portal needs graphical-session.target (river-session.target); then the
-      # input method, 1Password (SSH agent), the bar, notifications, battery
-      # warnings, kanata's layer switch, the polkit agent (1Password's unlock,
-      # admin prompts: password or finger), idle locking, the layout
-      dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE
-      systemctl --user start river-session.target
-      # The keyring (Secret Service) before 1Password asks for it. Its blank-
-      # password "Default keyring" was made once through GNOME Keyring's own
-      # prompt and lives in ~/.local/share/keyrings, not here.
-      gnome-keyring-daemon --start --components=secrets >/dev/null
-      riverctl spawn 'fcitx5 -d --replace'
-      riverctl spawn '1password --silent'
-      riverctl spawn 'lm01-bar start'
-      riverctl spawn mako
-      riverctl spawn poweralertd
-      riverctl spawn lm01-keymode
-      riverctl spawn ${pkgs.polkit_gnome}/libexec/polkit-gnome-authentication-agent-1
-      # Locking goes through logind (loginctl lock-session), so swayidle runs
-      # hyprlock in one place and never starts a second one
-      riverctl spawn "swayidle -w \
-        timeout 300 'loginctl lock-session' \
-        timeout 600 'wlopm --off \*' resume 'wlopm --on \*' \
-        lock 'pgrep -x hyprlock || hyprlock &' \
-        before-sleep 'loginctl lock-session; sleep 1'"
-      riverctl default-layout bsp-layout
-      exec river-bsp-layout --inner-gap 12 --outer-gap 24
-    '';
-  };
 }
