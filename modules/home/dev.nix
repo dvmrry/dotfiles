@@ -2,6 +2,7 @@
 # versions belong in that repo's flake.nix (loaded by direnv), not here.
 {
   config,
+  inputs,
   lib,
   pkgs,
   ...
@@ -25,6 +26,10 @@
     bun
     typescript
     biome
+
+    # Fast Nix evaluator, mostly compatible with nix (numtide/iets). Only on
+    # PATH as `iets`; classic mode (taking over nix-build/nix-shell) is off.
+    inputs.iets.packages.${pkgs.stdenv.hostPlatform.system}.default
 
     # Nix and shell linters/formatters (this repo's pre-commit hooks use them)
     deadnix
