@@ -31,6 +31,11 @@
 
     nixCats.url = "github:BirdeeHub/nixCats-nvim";
 
+    # Fast Nix evaluator (Rust); check-hosts uses it when it's on PATH.
+    # Pinned to a release and not following our nixpkgs, so the build is the
+    # one in cache.numtide.com (see modules/darwin/base.nix) and nothing compiles.
+    iets.url = "github:numtide/iets/v0.3.0";
+
     disko = {
       url = "github:nix-community/disko";
       inputs.nixpkgs.follows = "nixpkgs";
