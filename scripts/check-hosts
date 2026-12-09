@@ -6,9 +6,16 @@
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
+# As the pre-push hook this runs with git's GIT_DIR (and friends) pointing at
+# this repository. iets, fetching a flake's git inputs, then fetched into it:
+# on 2026-12-08 a push left origin's URL set to unom-io/usbfs-iso (punktfunk's
+# input) and the worktree's HEAD moved to main. Nothing here needs them.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY \
+  GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_PREFIX
+
 # Expected to build on the host: unfree drivers, our own packages, and the
 # tiny per-system ones. Anything else uncached is reported as a failure.
-expected='^(nixos-version|darwin-version|darwin-uninstaller|darwin-rebuild|darwin-option|darwin-manpages|darwin-manual-html|darwin-help|delta-wrapped|nvidia-.*|steam.*|lutris-.*|protontricks-.*|nvtop-.*|llama-cpp-.*|punktfunk-.*|agent-check|hm-session-vars.*|home-manager-path|man-paths|.*-fish-completions|dummy-.*|home-configuration-reference-manpage|neovim-[0-9.]+-nvim|fcitx5-with-addons-.*|gtk3-immodule\.cache|shot|lm01-.*)$'
+expected='^(nixos-version|darwin-version|darwin-uninstaller|darwin-rebuild|darwin-option|darwin-manpages|darwin-manual-html|darwin-help|delta-wrapped|nvidia-.*|steam.*|lutris-.*|protontricks-.*|nvtop-.*|llama-cpp-.*|punktfunk-.*|agent-check|hm-session-vars.*|home-manager-path|man-paths|.*-fish-completions|dummy-.*|home-configuration-reference-manpage|neovim-[0-9.]+-nvim|fcitx5-with-addons-.*|gtk3-immodule\.cache|shot|lm01-.*|fprintd-.*|osrs|facet-.*|newsreader-.*|medina-tools-.*|index\.theme|iets-.*)$'
 
 # Apply the Nix function $1 to the flake attribute $2 and print JSON. Uses
 # iets (numtide/iets, from modules/home/dev.nix) when it's on PATH: same

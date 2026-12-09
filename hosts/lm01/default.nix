@@ -1,7 +1,7 @@
 # ThinkPad T480 (20L5S01J00): i7-8550U, 24 GB, 1080p IPS (LG LP140WF6-SPB7),
 # 256 GB NVMe, Intel 8265 Wi-Fi, I219-V Ethernet. The laptop: mostly a terminal
 # into the other boxes. BIOS 1.51 / EC 1.22 (Lenovo ISO, 2026-12-05), Secure
-# Boot off. Desktop (river-classic, Hangul, 1Password): ./desktop.nix and
+# Boot off. Desktop (Hyprland + facet, Hangul, 1Password): ./desktop.nix and
 # ./home.nix; keyboard remapping (kanata): ./keyboard.nix.
 { pkgs, inputs, ... }: {
   imports = [
@@ -13,6 +13,13 @@
     ./hardware-configuration.nix
     ./desktop.nix
     ./keyboard.nix
+    ./fingerprint.nix
+    # ./llm.nix: facet's on-device Qwen3.5-2B, off since 2026-12-07: facet's
+    # router (facet-router, a user service from facet's own module) takes the
+    # commands and escalates open questions to im01/gm01 and the cloud (Dave:
+    # "do we even need the 2b?", then "yeah this works for me"). Uncomment to
+    # bring it back; facet's "lm01" route still knows where it listens.
+    ./hyprland.nix
     ../../modules/nixos/base.nix
   ];
 
@@ -59,14 +66,18 @@
 
   time.timeZone = "America/New_York";
 
-  # SSH: key-only, same hardening as the other boxes
+  # SSH: key-only, as on the other boxes, plus root by the automation key for
+  # deploys (dm's sudo asks for authentication here, see below)
   services.openssh = {
     enable = true;
     settings = {
       PasswordAuthentication = false;
       KbdInteractiveAuthentication = false;
-      PermitRootLogin = "no";
-      AllowUsers = [ "dm" ];
+      PermitRootLogin = "prohibit-password";
+      AllowUsers = [
+        "dm"
+        "root"
+      ];
       X11Forwarding = false;
     };
   };
@@ -82,6 +93,7 @@
     extraGroups = [
       "wheel"
       "video"
+      "i2c" # ddcutil: external monitor brightness
     ];
     # Login shell (bash, interactive fish): modules/nixos/base.nix
     # 1Password id_ed25519
@@ -91,10 +103,19 @@
       ''from="172.19.0.0/24" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHXho3zeypEdHDMWM11L4Km3AL1Y5wOc3/aonhcfGQPG dm@cm02 automation''
     ];
   };
-  # Like the other boxes for now: dm starts without a password, so sudo can't
-  # prompt for one. Set a console password after install with `sudo passwd dm`;
-  # whether sudo should then ask for it on a laptop is still to decide.
-  security.sudo.wheelNeedsPassword = false;
+  # Deploys from cm02 (nixos-rebuild --target-host root@...): the automation key
+  # as root, from the Mac LAN only. While dm's sudo was passwordless that key
+  # was root already; this keeps it so now that sudo asks.
+  users.users.root.openssh.authorizedKeys.keys = [
+    ''from="172.19.0.0/24" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHXho3zeypEdHDMWM11L4Km3AL1Y5wOc3/aonhcfGQPG dm@cm02 automation''
+  ];
+
+  # sudo asks, as on the Macs (Touch ID). In order: over SSH, a key of dm's in
+  # the agent forwarded from the Mac (pam_rssh, so 1Password asks for approval
+  # there); at the laptop, a finger (./fingerprint.nix); then dm's password.
+  security.sudo.wheelNeedsPassword = true;
+  security.pam.rssh.enable = true;
+  security.pam.services.sudo.rssh = true;
 
   environment.systemPackages = with pkgs; [
     btrfs-progs
